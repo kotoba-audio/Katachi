@@ -149,12 +149,19 @@ jobs:
       - name: Check the packages
         shell: bash
         run: |
+          # 7z is on every runner (unzip is not on Windows); -ba lists bare paths. Listings are
+          # captured first so no reader closes the pipe early (the shell runs with pipefail).
           cd dist
           for f in *.zip; do
-            echo "== $f"
-            unzip -l "$f" | tail -n +4 | head -n 8
+            LIST=$(7z l -ba "$f")
+            echo "== $f ($(echo "$LIST" | wc -l) entries)"
+            echo "$LIST" | sed -n '1,8p'
           done
-          unzip -l "Katachi-VST3-${{ matrix.platform }}.zip" | grep -q "Katachi.vst3/" || { echo "No Katachi.vst3 bundle in the VST3 archive" >&2; exit 1; }
+          LIST=$(7z l -ba "Katachi-VST3-${{ matrix.platform }}.zip")
+          if ! echo "$LIST" | grep -E 'Katachi\.vst3[/\\]Contents' > /dev/null; then
+            echo "No Katachi.vst3 bundle in the VST3 archive" >&2
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v7
         with:
