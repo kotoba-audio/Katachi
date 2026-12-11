@@ -1,0 +1,21 @@
+# Build trees and fetched dependencies
+build/
+build-*/
+cmake-build-*/
+.deps/
+Testing/
+
+# Packaged binaries
+*.zip
+*.dmg
+*.vst3/
+*.component/
+
+# Tools
+pluginval*
+compile_commands.json
+.cache/
+.vscode/
+.idea/
+*.user
+.DS_Store
