@@ -97,6 +97,15 @@ target_link_libraries(Katachi PRIVATE
     KatachiCore
     juce::juce_recommended_lto_flags)
 
+# GCC: let LTO use the jobserver / all cores (and not print the "serial compilation" notice).
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    foreach(target Katachi Katachi_VST3 Katachi_Standalone)
+        if(TARGET ${target})
+            target_link_options(${target} PRIVATE -flto=auto)
+        endif()
+    endforeach()
+endif()
+
 if(KATACHI_BUILD_TESTS)
     enable_testing()
     include(tests/Tests.cmake)
