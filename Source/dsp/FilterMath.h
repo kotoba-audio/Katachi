@@ -363,26 +363,59 @@ inline BiquadCoeffs makeMatched (const Stage& st, double sampleRate) noexcept
 // Responses used by the display (and by the tests)
 //==================================================================================================
 
-/** Complex response of one band at frequency f (Hz) for the given processing mode. */
-inline std::complex<double> bandResponse (const BandParams& p, double f, PhaseMode mode, double sampleRate) noexcept
+/** Coefficients of one band for one mode, computed once and evaluated at many frequencies
+    (the display draws hundreds of points per band). */
+class BandEvaluator
 {
-    const auto list = stagesFor (p);
-    const double w = 2.0 * std::numbers::pi * f / sampleRate;
-    std::complex<double> h (1.0, 0.0);
-
-    for (int i = 0; i < list.count; ++i)
+public:
+    BandEvaluator (const BandParams& p, PhaseMode m, double fs) noexcept : mode (m), sampleRate (fs), list (stagesFor (p))
     {
-        const auto& st = list.stages[(size_t) i];
-
-        switch (mode)
+        for (int i = 0; i < list.count; ++i)
         {
-            case PhaseMode::ZeroLatency:  h *= makeSvf (st, sampleRate).response (w); break;
-            case PhaseMode::NaturalPhase: h *= makeMatched (st, sampleRate).response (w); break;
-            case PhaseMode::LinearPhase:  h *= std::sqrt (analogPrototype (st).magnitudeSquared (f / st.freq)); break;
+            const auto& st = list.stages[(size_t) i];
+            proto[(size_t) i] = analogPrototype (st);
+
+            if (mode == PhaseMode::ZeroLatency)
+                svf[(size_t) i] = makeSvf (st, sampleRate);
+            else if (mode == PhaseMode::NaturalPhase)
+                biquad[(size_t) i] = makeMatched (st, sampleRate);
         }
     }
 
-    return h;
+    /** Complex response at f (Hz). Linear Phase is real (zero phase, latency aside). */
+    std::complex<double> response (double f) const noexcept
+    {
+        const double w = 2.0 * std::numbers::pi * f / sampleRate;
+        std::complex<double> h (1.0, 0.0);
+
+        for (int i = 0; i < list.count; ++i)
+        {
+            switch (mode)
+            {
+                case PhaseMode::ZeroLatency:  h *= svf[(size_t) i].response (w); break;
+                case PhaseMode::NaturalPhase: h *= biquad[(size_t) i].response (w); break;
+                case PhaseMode::LinearPhase:
+                    h *= std::sqrt (proto[(size_t) i].magnitudeSquared (f / list.stages[(size_t) i].freq));
+                    break;
+            }
+        }
+
+        return h;
+    }
+
+private:
+    PhaseMode mode;
+    double sampleRate;
+    StageList list;
+    std::array<AnalogBiquad, kMaxStages> proto {};
+    std::array<SvfCoeffs, kMaxStages> svf {};
+    std::array<BiquadCoeffs, kMaxStages> biquad {};
+};
+
+/** Complex response of one band at frequency f (Hz) for the given processing mode. */
+inline std::complex<double> bandResponse (const BandParams& p, double f, PhaseMode mode, double sampleRate) noexcept
+{
+    return BandEvaluator (p, mode, sampleRate).response (f);
 }
 
 inline double toDb (double linear) noexcept { return 20.0 * std::log10 (std::max (linear, 1.0e-12)); }
