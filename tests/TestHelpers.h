@@ -13,10 +13,10 @@
 
 namespace katachi::test
 {
-/** JUCE needs a message manager for the APVTS timers. */
+/** JUCE (message manager) is initialised for the whole run by JuceListener.cpp. */
 inline void ensureJuce()
 {
-    static juce::ScopedJuceInitialiser_GUI init;
+    jassert (juce::MessageManager::getInstanceWithoutCreating() != nullptr);
 }
 
 /** Textbook analog magnitudes (squared), written independently of FilterMath.h.

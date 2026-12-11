@@ -1,8 +1,23 @@
 // Renders the editor to a PNG (README screenshots, visual checks), without opening a window.
 //   KatachiSnapshot <out.png> [preset index] [selected band, 1-8 or 0] [scale] [phase mode 0-2]
+//                   [menu to open: bandMenu, shapeMenu, slopeMenu, moreMenu, presetMenu] [range index 0-3]
 
 #include "PluginEditor.h"
 #include "state/Presets.h"
+#include "ui/Controls.h"
+#include "ui/Dropdown.h"
+
+static juce::Component* findById (juce::Component& root, const juce::String& id)
+{
+    if (root.getComponentID() == id)
+        return &root;
+
+    for (auto* child : root.getChildren())
+        if (auto* found = findById (*child, id))
+            return found;
+
+    return nullptr;
+}
 
 int main (int argc, char* argv[])
 {
@@ -13,6 +28,8 @@ int main (int argc, char* argv[])
     const int band = argc > 3 ? juce::String (argv[3]).getIntValue() : 3;
     const float scale = argc > 4 ? juce::String (argv[4]).getFloatValue() : 2.0f;
     const int phase = argc > 5 ? juce::String (argv[5]).getIntValue() : 1;
+    const juce::String menu = argc > 6 ? juce::String (argv[6]) : juce::String();
+    const int range = argc > 7 ? juce::String (argv[7]).getIntValue() : 1;
 
     constexpr double fs = 48000.0;
     constexpr int block = 512;
@@ -23,6 +40,9 @@ int main (int argc, char* argv[])
 
     if (auto* p = processor.getState().getParameter (katachi::params::kPhaseMode))
         p->setValueNotifyingHost (p->convertTo0to1 ((float) phase));
+
+    if (auto* p = processor.getState().getParameter (katachi::params::kDisplayRange))
+        p->setValueNotifyingHost (p->convertTo0to1 ((float) range));
 
     processor.prepareToPlay (fs, block);
     processor.selectedBand = band - 1;
@@ -58,6 +78,16 @@ int main (int argc, char* argv[])
 
     for (int i = 0; i < 30; ++i)
         view.refresh();
+
+    if (menu.isNotEmpty() && menu != "-")
+    {
+        auto* target = findById (view, menu);
+
+        if (auto* trigger = dynamic_cast<katachi::ui::DropdownButton*> (target))
+            trigger->onClick();
+        else if (auto* icon = dynamic_cast<katachi::ui::IconButton*> (target))
+            icon->onClick();
+    }
 
     const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);
     out.deleteFile();
