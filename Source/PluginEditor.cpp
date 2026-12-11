@@ -105,7 +105,7 @@ KatachiAudioProcessorEditor::KatachiAudioProcessorEditor (KatachiAudioProcessor&
     setResizeLimits (kBaseWidth * 3 / 4, kBaseHeight * 3 / 4, kBaseWidth * 2, kBaseHeight * 2);
     getConstrainer()->setFixedAspectRatio ((double) kBaseWidth / (double) kBaseHeight);
 
-    const float scale = juce::jlimit (0.75f, 2.0f, processor.editorScale);
+    const float scale = juce::jlimit (0.75f, 2.0f, processor.editorScale.load());
     setSize (juce::roundToInt ((float) kBaseWidth * scale), juce::roundToInt ((float) kBaseHeight * scale));
 }
 

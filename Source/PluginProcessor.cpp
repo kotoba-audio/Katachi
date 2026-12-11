@@ -273,7 +273,7 @@ void KatachiAudioProcessor::loadFactoryPreset (int index)
         return;
 
     currentProgram = index;
-    presetName = list[(size_t) index].name;
+    setPresetName (list[(size_t) index].name);
     presets::apply (list[(size_t) index], refs);
 }
 
@@ -281,7 +281,19 @@ void KatachiAudioProcessor::resetToDefaults()
 {
     params::resetAll (refs);
     currentProgram = 0;
-    presetName = "Default";
+    setPresetName ("Default");
+}
+
+juce::String KatachiAudioProcessor::getPresetName() const
+{
+    const juce::SpinLock::ScopedLockType lock (presetNameLock);
+    return presetName;
+}
+
+void KatachiAudioProcessor::setPresetName (const juce::String& name)
+{
+    const juce::SpinLock::ScopedLockType lock (presetNameLock);
+    presetName = name;
 }
 
 //==================================================================================================
@@ -294,8 +306,8 @@ void KatachiAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 
     state.appendChild (abSlots.toValueTree (apvts), nullptr);
     state.setProperty ("pluginVersion", KATACHI_VERSION_STRING, nullptr);
-    state.setProperty ("editorScale", editorScale, nullptr);
-    state.setProperty ("presetName", presetName, nullptr);
+    state.setProperty ("editorScale", editorScale.load(), nullptr);
+    state.setProperty ("presetName", getPresetName(), nullptr);
 
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
@@ -316,7 +328,7 @@ void KatachiAudioProcessor::setStateInformation (const void* data, int sizeInByt
         tree.removeChild (slots, nullptr);
 
     editorScale = juce::jlimit (0.75f, 2.0f, (float) tree.getProperty ("editorScale", 1.0f));
-    presetName = tree.getProperty ("presetName", "Default").toString();
+    setPresetName (tree.getProperty ("presetName", "Default").toString());
 
     apvts.replaceState (tree);
 

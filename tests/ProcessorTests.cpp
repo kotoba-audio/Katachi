@@ -107,7 +107,7 @@ TEST_CASE ("State is saved and restored, including both A/B slots", "[state]")
     CHECK (getParam (restored, params::bandId (1, params::kSlope)) == Catch::Approx (2.0f));
     CHECK (getParam (restored, params::kOutputGain) == Catch::Approx (-3.0f));
     CHECK (getParam (restored, params::kPhaseMode) == Catch::Approx (1.0f));
-    CHECK (restored.editorScale == Catch::Approx (1.25f));
+    CHECK (restored.editorScale.load() == Catch::Approx (1.25f));
 
     // Back to A.
     restored.getABSlots().switchTo (0, restored.getState());

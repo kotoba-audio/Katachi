@@ -18,6 +18,7 @@ TopBar::TopBar (KatachiAudioProcessor& p, MenuHost& m) : processor (p), menus (m
     addAndMakeVisible (copyButton);
     addAndMakeVisible (resetButton);
 
+    presetButton.setComponentID ("presetMenu");
     presetButton.onClick = [this] { showPresetMenu(); };
 
     abSelector.onChange = [this] (int slot)
@@ -46,7 +47,7 @@ void TopBar::refresh()
     const int active = processor.getABSlots().getActive();
     abSelector.setSelected (active);
     copyButton.setText (active == 0 ? "Copy A" + arrow + "B" : "Copy B" + arrow + "A");
-    presetButton.setText (processor.presetName);
+    presetButton.setText (processor.getPresetName());
 
     const auto text = juce::String (params::countUsedBands (processor.getRefs())) + " / " + juce::String (kMaxBands) + " bands";
 
@@ -109,7 +110,7 @@ void TopBar::showPresetMenu()
         MenuItem item;
         item.id = kFactoryBase + i;
         item.text = list[(size_t) i].name;
-        item.ticked = list[(size_t) i].name == processor.presetName;
+        item.ticked = list[(size_t) i].name == processor.getPresetName();
         items.push_back (item);
     }
 
@@ -139,7 +140,7 @@ void TopBar::savePreset()
     const auto dir = presets::userPresetDirectory();
     dir.createDirectory();
 
-    chooser = std::make_unique<juce::FileChooser> ("Save Katachi preset", dir.getChildFile (processor.presetName + presets::kFileExtension),
+    chooser = std::make_unique<juce::FileChooser> ("Save Katachi preset", dir.getChildFile (processor.getPresetName() + presets::kFileExtension),
                                                    juce::String ("*") + presets::kFileExtension);
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                               | juce::FileBrowserComponent::warnAboutOverwriting,
@@ -153,7 +154,7 @@ void TopBar::savePreset()
         file = file.withFileExtension (presets::kFileExtension);
 
         if (presets::saveUserPreset (file, processor.getState()))
-            processor.presetName = file.getFileNameWithoutExtension();
+            processor.setPresetName (file.getFileNameWithoutExtension());
     });
 }
 
@@ -168,7 +169,7 @@ void TopBar::loadPreset()
 
         if (file.existsAsFile() && presets::loadUserPreset (file, processor.getState()))
         {
-            processor.presetName = file.getFileNameWithoutExtension();
+            processor.setPresetName (file.getFileNameWithoutExtension());
 
             if (onStateReplaced)
                 onStateReplaced();

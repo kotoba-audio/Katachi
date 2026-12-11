@@ -64,9 +64,12 @@ public:
     const katachi::LinearPhaseEngine& getLinearPhaseEngine() const noexcept { return linearPhase; }
 
     // UI state kept across editor instances (not automatable).
-    int selectedBand = -1;
-    float editorScale = 1.0f;
-    juce::String presetName { "Default" };
+    int selectedBand = -1;                 // message thread only
+    std::atomic<float> editorScale { 1.0f };
+
+    /** Name shown on the preset button (thread-safe: hosts may save the state from any thread). */
+    juce::String getPresetName() const;
+    void setPresetName (const juce::String& name);
 
     void loadFactoryPreset (int index);
     void resetToDefaults();
@@ -95,7 +98,9 @@ private:
     juce::AudioBuffer<float> bypassDelay;
     int bypassWrite = 0;
 
-    int currentProgram = 0;
+    std::atomic<int> currentProgram { 0 };
+    mutable juce::SpinLock presetNameLock;
+    juce::String presetName { "Default" };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KatachiAudioProcessor)
 };
