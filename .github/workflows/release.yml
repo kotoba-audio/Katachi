@@ -1,0 +1,212 @@
+name: Release
+
+# Pushing a tag v<version> (e.g. v1.0.0, matching project() in CMakeLists.txt) builds Katachi on
+# Windows, macOS (Universal) and Linux, runs the unit tests and pluginval, and publishes a GitHub
+# release (not a draft, not a pre-release) named "Katachi <version>", like the rest of the range.
+# The release is only made public once every asset is uploaded.
+#
+# Assets follow the Kotoba Audio convention (what the Kotoba Launcher installs):
+#   Katachi-VST3-Windows-x64.zip, Katachi-VST3-macOS-Universal.zip, Katachi-VST3-Linux-x64.zip
+# plus the other formats, which the launcher ignores:
+#   Katachi-AU-macOS-Universal.zip, Katachi-Standalone-{Windows-x64,macOS-Universal,Linux-x64}.zip
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write # create the release
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: Windows
+            os: windows-2022
+            platform: Windows-x64
+            cmake_extra: -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+            pluginval: pluginval_Windows.zip
+            pluginval_bin: ./pluginval.exe
+          - name: macOS
+            os: macos-15
+            platform: macOS-Universal
+            cmake_extra: -G Ninja "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+            pluginval: pluginval_macOS.zip
+            pluginval_bin: ./pluginval.app/Contents/MacOS/pluginval
+          - name: Linux
+            os: ubuntu-24.04
+            platform: Linux-x64
+            cmake_extra: -G Ninja
+            pluginval: pluginval_Linux.zip
+            pluginval_bin: ./pluginval
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the tag matches the project version
+        shell: bash
+        run: |
+          VERSION=$(sed -nE 's/^project\(Katachi VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          if [ "v${VERSION}" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match project version ${VERSION}" >&2
+            exit 1
+          fi
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build xvfb libasound2-dev libjack-jackd2-dev \
+            libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev \
+            libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libgtk-3-dev \
+            libglu1-mesa-dev mesa-common-dev
+
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Set up MSVC environment
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "Visual Studio with the C++ tools was not found" }
+          $before = @{}
+          Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$' -and $before[$matches[1]] -ne $matches[2]) {
+              "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+
+      - name: Configure
+        shell: bash
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="$PWD/.deps" ${{ matrix.cmake_extra }}
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Unit tests
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" == "Linux" ]; then
+            xvfb-run -a ctest --test-dir build -C Release --output-on-failure
+          else
+            ctest --test-dir build -C Release --output-on-failure
+          fi
+
+      - name: pluginval (VST3, strictness 10)
+        shell: bash
+        run: |
+          curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/${{ matrix.pluginval }}
+          7z x pluginval.zip -o. > /dev/null
+          ARGS="--strictness-level 10 --validate-in-process --timeout-ms 900000 --validate build/Katachi_artefacts/Release/VST3/Katachi.vst3"
+          if [ "$RUNNER_OS" == "Linux" ]; then
+            xvfb-run -a ${{ matrix.pluginval_bin }} $ARGS
+          else
+            ${{ matrix.pluginval_bin }} $ARGS
+          fi
+
+      - name: Package
+        shell: bash
+        run: |
+          OUT="$GITHUB_WORKSPACE/dist"
+          mkdir -p "$OUT"
+          P="${{ matrix.platform }}"
+          cd build/Katachi_artefacts/Release
+
+          zipdir () { # zipdir <source dir> <bundle or file> <archive>
+            if [ "$RUNNER_OS" == "Windows" ]; then
+              (cd "$1" && 7z a -tzip "$OUT/$3" "$2" > /dev/null)
+            elif [ "$RUNNER_OS" == "macOS" ]; then
+              ditto -c -k --keepParent "$1/$2" "$OUT/$3"   # keeps permissions and bundle layout
+            else
+              (cd "$1" && zip -r -q -y "$OUT/$3" "$2")
+            fi
+          }
+
+          zipdir VST3 Katachi.vst3 "Katachi-VST3-$P.zip"
+
+          if [ "$RUNNER_OS" == "Windows" ]; then
+            zipdir Standalone Katachi.exe "Katachi-Standalone-$P.zip"
+          elif [ "$RUNNER_OS" == "macOS" ]; then
+            zipdir Standalone Katachi.app "Katachi-Standalone-$P.zip"
+            zipdir AU Katachi.component "Katachi-AU-$P.zip"
+          else
+            zipdir Standalone Katachi "Katachi-Standalone-$P.zip"
+          fi
+
+          ls -la "$OUT"
+
+      - name: Check the packages
+        shell: bash
+        run: |
+          cd dist
+          for f in *.zip; do
+            echo "== $f"
+            unzip -l "$f" | tail -n +4 | head -n 8
+          done
+          unzip -l "Katachi-VST3-${{ matrix.platform }}.zip" | grep -q "Katachi.vst3/" || { echo "No Katachi.vst3 bundle in the VST3 archive" >&2; exit 1; }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.platform }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Release name
+        id: meta
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "name=Katachi ${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Check every asset is there
+        shell: bash
+        run: |
+          ls -la dist
+          for f in Katachi-VST3-Windows-x64.zip Katachi-VST3-macOS-Universal.zip Katachi-VST3-Linux-x64.zip \
+                   Katachi-AU-macOS-Universal.zip Katachi-Standalone-Windows-x64.zip \
+                   Katachi-Standalone-macOS-Universal.zip Katachi-Standalone-Linux-x64.zip; do
+            [ -s "dist/$f" ] || { echo "Missing asset: $f" >&2; exit 1; }
+          done
+
+      # Created as a draft, assets uploaded and counted, then published: the Kotoba Launcher only
+      # ever sees a complete release.
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.meta.outputs.name }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "$NAME" --notes-file docs/RELEASE_NOTES.md --generate-notes
+          COUNT=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets | length')
+          if [ "$COUNT" != "7" ]; then
+            echo "Expected 7 assets, found $COUNT: leaving the release as a draft" >&2
+            exit 1
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY"

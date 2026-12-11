@@ -1,0 +1,126 @@
+name: Build
+
+# Builds and tests Katachi on every push and pull request:
+#   macOS   (universal binary)  AU + VST3 + Standalone, auval
+#   Windows (x64)               VST3 + Standalone
+#   Linux   (x64)               VST3 + Standalone
+# Unit tests and pluginval (strictness 10) run on all three; the binaries are uploaded as artefacts.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-24.04
+            pluginval: pluginval_Linux.zip
+            pluginval_bin: ./pluginval
+            cmake_extra: -G Ninja -DKATACHI_WERROR=ON
+          - name: macOS (Universal)
+            os: macos-15
+            pluginval: pluginval_macOS.zip
+            pluginval_bin: ./pluginval.app/Contents/MacOS/pluginval
+            cmake_extra: -G Ninja "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DKATACHI_WERROR=ON
+          - name: Windows
+            os: windows-2022
+            pluginval: pluginval_Windows.zip
+            pluginval_bin: ./pluginval.exe
+            cmake_extra: -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build xvfb libasound2-dev libjack-jackd2-dev \
+            libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev \
+            libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libgtk-3-dev \
+            libglu1-mesa-dev mesa-common-dev
+
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Set up MSVC environment
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Loads vcvars64.bat and exports every variable it adds or changes.
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "Visual Studio with the C++ tools was not found" }
+          $before = @{}
+          Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$' -and $before[$matches[1]] -ne $matches[2]) {
+              "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+
+      - name: Cache FetchContent sources
+        uses: actions/cache@v6
+        with:
+          path: .deps
+          key: deps-${{ runner.os }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+
+      - name: Configure
+        shell: bash
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="$PWD/.deps" ${{ matrix.cmake_extra }}
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Unit tests
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" == "Linux" ]; then
+            xvfb-run -a ctest --test-dir build -C Release --output-on-failure
+          else
+            ctest --test-dir build -C Release --output-on-failure
+          fi
+
+      - name: pluginval (VST3, strictness 10)
+        shell: bash
+        run: |
+          curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/${{ matrix.pluginval }}
+          7z x pluginval.zip -o. > /dev/null
+          VST3="build/Katachi_artefacts/Release/VST3/Katachi.vst3"
+          ARGS="--strictness-level 10 --validate-in-process --timeout-ms 900000 --validate $VST3"
+          if [ "$RUNNER_OS" == "Linux" ]; then
+            xvfb-run -a ${{ matrix.pluginval_bin }} $ARGS
+          else
+            ${{ matrix.pluginval_bin }} $ARGS
+          fi
+
+      - name: auval (AU)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R build/Katachi_artefacts/Release/AU/Katachi.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -a | grep -i katachi || true
+          auval -strict -v aufx Ktch Ktba
+
+      - name: Upload artefacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: Katachi-${{ runner.os }}
+          path: |
+            build/Katachi_artefacts/Release/VST3
+            build/Katachi_artefacts/Release/AU
+            build/Katachi_artefacts/Release/Standalone
+          if-no-files-found: error
