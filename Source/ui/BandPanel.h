@@ -35,7 +35,6 @@ private:
     void showMoreMenu();
     void updateLabels();
 
-    KatachiAudioProcessor& processor;
     const params::Refs& refs;
     MenuHost& menus;
     int band = -1;

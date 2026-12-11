@@ -6,10 +6,7 @@ DropdownMenu::DropdownMenu (std::vector<MenuItem> list, std::function<void (int)
     : items (std::move (list)), onSelect (std::move (callback))
 {
     for (const auto& item : items)
-    {
         hasIcons = hasIcons || item.icon != nullptr;
-        hasDetails = hasDetails || item.detail.isNotEmpty();
-    }
 
     setWantsKeyboardFocus (true);
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
@@ -210,7 +207,7 @@ MenuHost::~MenuHost()
 }
 
 void MenuHost::show (juce::Component& owner, std::vector<MenuItem> items, std::function<void (int)> onSelect,
-                     Direction direction, int minWidth)
+                     Direction direction, int minWidth, bool alignRightEdges)
 {
     close();
 
@@ -229,7 +226,8 @@ void MenuHost::show (juce::Component& owner, std::vector<MenuItem> items, std::f
     const auto anchor = root.getLocalArea (&owner, owner.getLocalBounds());
     const int width = std::max ({ minWidth, anchor.getWidth(), menu->getIdealWidth() });
     const int height = std::min (menu->getIdealHeight(), root.getHeight() - 16);
-    const int x = juce::jlimit (8, std::max (8, root.getWidth() - width - 8), anchor.getX());
+    const int preferredX = alignRightEdges ? anchor.getRight() - width : anchor.getX();
+    const int x = juce::jlimit (8, std::max (8, root.getWidth() - width - 8), preferredX);
     int y = direction == Direction::Up ? anchor.getY() - 6 - height : anchor.getBottom() + 6;
     y = juce::jlimit (8, std::max (8, root.getHeight() - height - 8), y);
 

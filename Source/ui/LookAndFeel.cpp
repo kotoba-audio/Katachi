@@ -151,4 +151,13 @@ void KatachiLookAndFeel::drawTextEditorOutline (juce::Graphics& g, int width, in
     g.setColour (palette::text);
     g.drawRoundedRectangle (juce::Rectangle<float> ((float) width, (float) height).reduced (0.5f), 4.0f, 1.0f);
 }
+
+void KatachiLookAndFeel::drawCornerResizer (juce::Graphics& g, int w, int h, bool isMouseOver, bool isMouseDragging)
+{
+    g.setColour (isMouseOver || isMouseDragging ? palette::textSecondary : palette::border);
+    const float s = (float) std::min (w, h);
+
+    for (float i = 0.35f; i < 1.0f; i += 0.3f)
+        g.drawLine ((float) w - s * i, (float) h - 1.5f, (float) w - 1.5f, (float) h - s * i, 1.0f);
+}
 } // namespace katachi::ui

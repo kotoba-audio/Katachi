@@ -493,7 +493,8 @@ void ResponseGraph::paint (juce::Graphics& g)
     {
         g.setFont (uiFont (12.0f, Weight::Medium));
         g.setColour (palette::textSecondary);
-        g.drawText ("Double-click anywhere to add a band", plot.withTrimmedBottom (plot.getHeight() * 0.5f - 34.0f).removeFromBottom (20.0f),
+        g.drawText ("Double-click anywhere to add a band",
+                    juce::Rectangle<float> (plot.getX(), plot.getY() + plot.getHeight() * 0.25f - 10.0f, plot.getWidth(), 20.0f),
                     juce::Justification::centred, false);
     }
 

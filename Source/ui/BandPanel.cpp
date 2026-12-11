@@ -17,11 +17,16 @@ namespace
 } // namespace
 
 BandPanel::BandPanel (KatachiAudioProcessor& p, MenuHost& m)
-    : processor (p), refs (p.getRefs()), menus (m)
+    : refs (p.getRefs()), menus (m)
 {
     for (auto* c : std::initializer_list<juce::Component*> { &power, &bandButton, &shapeButton, &slopeButton,
                                                              &freqKnob, &gainKnob, &qKnob, &more, &close })
         addAndMakeVisible (c);
+
+    bandButton.setComponentID ("bandMenu");
+    shapeButton.setComponentID ("shapeMenu");
+    slopeButton.setComponentID ("slopeMenu");
+    more.setComponentID ("moreMenu");
 
     power.onClick = [this]
     {
@@ -260,7 +265,7 @@ void BandPanel::showMoreMenu()
                 break;
             default: break;
         }
-    }, MenuHost::Direction::Up, 170);
+    }, MenuHost::Direction::Up, 170, true);
 }
 
 //==================================================================================================

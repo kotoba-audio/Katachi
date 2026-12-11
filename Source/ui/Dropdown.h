@@ -43,7 +43,7 @@ private:
     std::vector<MenuItem> items;
     std::function<void (int)> onSelect;
     int highlighted = -1;
-    bool hasIcons = false, hasDetails = false;
+    bool hasIcons = false;
 
     static constexpr int kItemHeight = 28, kSeparatorHeight = 9, kPadding = 5;
 };
@@ -59,7 +59,7 @@ public:
 
     /** Opens a menu anchored on 'owner' (above it for Direction::Up). Replaces any open menu. */
     void show (juce::Component& owner, std::vector<MenuItem> items, std::function<void (int)> onSelect,
-               Direction direction, int minWidth = 0);
+               Direction direction, int minWidth = 0, bool alignRightEdges = false);
 
     void close();
     bool isOpen() const noexcept { return menu != nullptr; }
