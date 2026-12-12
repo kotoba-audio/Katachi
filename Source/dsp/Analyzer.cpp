@@ -1,5 +1,6 @@
 #include "Analyzer.h"
 
+#include <algorithm>
 #include <numbers>
 
 namespace katachi
@@ -54,15 +55,27 @@ bool SpectrumAnalyzer::pushSamples (const float* samples, int numSamples)
 
 bool SpectrumAnalyzer::update (AnalyzerFifo& fifo)
 {
+    // Snapshot of what is queued now: samples the audio thread adds meanwhile wait for the next
+    // update. Draining "until empty" never ends when the producer outpaces the FFTs.
+    int remaining = fifo.getNumReady();
+
+    // Only the newest samples reach the screen: skip a backlog (stalled UI, offline host).
+    if (remaining > kMaxSamplesPerUpdate)
+    {
+        fifo.discard (remaining - kMaxSamplesPerUpdate);
+        remaining = kMaxSamplesPerUpdate;
+    }
+
     bool produced = false;
 
-    for (;;)
+    while (remaining > 0)
     {
-        const int read = fifo.pull (scratch.data(), (int) scratch.size());
+        const int read = fifo.pull (scratch.data(), std::min (remaining, (int) scratch.size()));
 
         if (read <= 0)
             break;
 
+        remaining -= read;
         produced = pushSamples (scratch.data(), read) || produced;
     }
 

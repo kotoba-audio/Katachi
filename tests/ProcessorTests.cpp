@@ -4,6 +4,8 @@
 #include "dsp/Analyzer.h"
 #include "state/Presets.h"
 
+#include <atomic>
+#include <chrono>
 #include <thread>
 
 using namespace katachi;
@@ -337,6 +339,79 @@ TEST_CASE ("Analyzer reads a full-scale sine at 0 dBFS", "[analyzer]")
     const auto& db = analyzer.getMagnitudesDb();
     CHECK_THAT ((double) db[(size_t) bin], Catch::Matchers::WithinAbs (0.0, 0.2));
     CHECK (db[(size_t) bin + 40] < -60.0f);
+}
+
+TEST_CASE ("Analyzer update skips a backlog instead of processing all of it", "[analyzer]")
+{
+    SpectrumAnalyzer analyzer;
+    AnalyzerFifo fifo;
+
+    std::vector<float> noise (AnalyzerFifo::kCapacity - 1);
+    juce::Random random (7);
+    for (auto& x : noise)
+        x = random.nextFloat() * 2.0f - 1.0f;
+
+    const float* chans[] = { noise.data() };
+    fifo.push (chans, 1, (int) noise.size());
+    REQUIRE (fifo.getNumReady() > SpectrumAnalyzer::kMaxSamplesPerUpdate);
+
+    CHECK (analyzer.update (fifo));
+    CHECK (fifo.getNumReady() == 0);
+}
+
+// Regression: pluginval's "Open editor whilst processing" runs processBlock in a tight loop, faster
+// than real time. update() used to drain the FIFO "until empty", which never happened, and froze the
+// message thread. A watchdog stops the producer after 10 s so a regression fails instead of hanging.
+TEST_CASE ("Analyzer update returns while the audio thread outpaces it", "[analyzer]")
+{
+    SpectrumAnalyzer analyzer;
+    AnalyzerFifo fifo;
+    std::atomic<bool> stop { false }, done { false };
+
+    std::thread producer ([&]
+    {
+        std::vector<float> block (512, 0.25f);
+        const float* chans[] = { block.data(), block.data() };
+
+        while (! stop.load())
+            fifo.push (chans, 2, (int) block.size());
+    });
+
+    std::thread watchdog ([&]
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds (10);
+
+        while (! done.load() && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for (std::chrono::milliseconds (10));
+
+        stop = true;
+    });
+
+    // Start once the producer has filled the FIFO, then keep updating for 300 ms.
+    while (fifo.getNumReady() < SpectrumAnalyzer::kMaxSamplesPerUpdate && ! stop.load())
+        std::this_thread::yield();
+
+    double slowestMs = 0.0;
+    int updates = 0, frames = 0;
+    const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds (300);
+
+    while (std::chrono::steady_clock::now() < end)
+    {
+        const auto start = std::chrono::steady_clock::now();
+        frames += analyzer.update (fifo) ? 1 : 0;
+        const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - start;
+        slowestMs = std::max (slowestMs, elapsed.count());
+        ++updates;
+    }
+
+    done = true;
+    stop = true;
+    producer.join();
+    watchdog.join();
+
+    INFO ("updates: " << updates << ", with a new frame: " << frames << ", slowest: " << slowestMs << " ms");
+    CHECK (frames > 0);
+    CHECK (slowestMs < 2000.0);
 }
 
 TEST_CASE ("Band editing helpers", "[state]")

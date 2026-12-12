@@ -111,6 +111,11 @@ d'interprétation. Chaque entrée dit ce qui a été décidé et pourquoi.
   apparaisse plat. Le lissage temporel est asymétrique sur les trames (montée rapide, descente lente),
   puis adouci à chaque image, car les trames arrivent environ 23 fois par seconde avec 50 % de
   recouvrement à 48 kHz.
+- **Lecture bornée.** Chaque mise à jour de l'interface ne lit que ce que la FIFO contient à cet
+  instant, au plus 4 trames (16 384 échantillons). Le surplus, trop ancien pour l'affichage, est jeté.
+  Sans cette borne, un hôte qui traite plus vite que le temps réel (rendu hors ligne, pluginval)
+  remplit la FIFO plus vite que les FFT ne la vident, et le thread de l'interface reste bloqué. Ce
+  blocage a fait échouer pluginval (« Open editor whilst processing ») sous Windows.
 - Dans une colonne de pixels couvrant plusieurs bins, on garde le plus fort. Dans le grave, où un bin
   couvre plusieurs colonnes, on interpole.
 

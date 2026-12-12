@@ -54,12 +54,18 @@ public:
         return scope.blockSize1 + scope.blockSize2;
     }
 
-    /** UI thread: drops everything queued. */
-    void clear() noexcept
+    /** UI thread: samples waiting to be read. */
+    int getNumReady() const noexcept { return fifo.getNumReady(); }
+
+    /** UI thread: drops the oldest numSamples queued samples. */
+    void discard (int numSamples) noexcept
     {
-        const auto scope = fifo.read (fifo.getNumReady());
+        const auto scope = fifo.read (numSamples);
         juce::ignoreUnused (scope);
     }
+
+    /** UI thread: drops everything queued. */
+    void clear() noexcept { discard (fifo.getNumReady()); }
 
 private:
     juce::AbstractFifo fifo { kCapacity };
@@ -80,6 +86,12 @@ public:
 
     /** Reads what the FIFO holds and computes as many frames as are ready.
         Returns true when at least one new frame was produced. */
+    /** Most samples one update() consumes: four frames. Older samples are skipped. */
+    static constexpr int kMaxSamplesPerUpdate = kSize * 4;
+
+    /** UI thread: consumes what the FIFO holds *now*, never more than kMaxSamplesPerUpdate (the
+        oldest are dropped), so it returns promptly even when the audio thread runs faster than real
+        time (offline rendering, validators). Returns true when a new frame was computed. */
     bool update (AnalyzerFifo& fifo);
 
     /** Feeds samples directly (tests / offline). Returns true when a frame was produced. */
