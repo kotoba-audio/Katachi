@@ -1,7 +1,8 @@
 # Katachi 形
 
 **Katachi** (形, « forme ») est l'égaliseur paramétrique de [Kotoba Audio](https://github.com/kotoba-audio) :
-jusqu'à 8 bandes, trois modes de phase, un analyseur de spectre et une interface monochrome. Il existe en
+jusqu'à 8 bandes, trois modes de phase, un analyseur de spectre et l'interface commune des plugins Kotoba
+Audio (papier crème, encre, filets). Il existe en
 **VST3**, **AU** (macOS) et **application autonome**, sous licence MIT.
 
 ![Interface de Katachi](docs/screenshot.png)
@@ -63,6 +64,10 @@ Le Kotoba Launcher installe et met à jour le VST3 automatiquement.
 Il faut CMake 3.25 ou plus récent et un compilateur C++20. JUCE 8.0.15 et Catch2 sont téléchargés
 automatiquement (`FetchContent`).
 
+L'interface vient du [design system Kotoba Audio](https://github.com/kotoba-audio/DesignSystem) (module
+JUCE `kotoba_ui` et ses polices) : CMake utilise le dossier voisin `../DesignSystem` s'il existe, sinon
+il le télécharge. Un autre emplacement se donne avec `-DKOTOBA_DESIGN_SYSTEM_DIR=/chemin/vers/DesignSystem`.
+
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
@@ -109,7 +114,7 @@ la release avec toutes les archives.
 Source/
 ├─ PluginProcessor, PluginEditor
 ├─ dsp/    FilterMath (source de vérité), BandProcessor, LinearPhaseEngine, Analyzer
-├─ ui/     ResponseGraph, BandPanel, Knob, Dropdown, TopBar, BottomBar, LookAndFeel, Controls
+├─ ui/     ResponseGraph, EqPanel, BandPanel, Knob, Dropdown, TopBar, BottomBar, Controls, Theme
 └─ state/  Parameters, ABSlots, Presets
 tests/     tests unitaires et outil de capture
 docs/      DECISIONS.md, ARCHITECTURE.md
@@ -123,7 +128,7 @@ Le fonctionnement interne (threads, échange sans verrou, format de l'état) est
 
 - Katachi : [MIT](LICENSE), © 2026 Kotoba Audio.
 - [JUCE](https://juce.com) 8, utilisé selon les conditions de sa licence (AGPLv3 ou licence commerciale).
-- [Inter](https://github.com/rsms/inter) et [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) :
-  SIL Open Font License 1.1 (voir `third_party/fonts/`).
+- Polices de l'interface (Unageo, JetBrains Mono, Kotoba Kana), fournies par le design system Kotoba Audio :
+  SIL Open Font License 1.1 (licences dans le dossier `fonts/` du design system).
 - Filtres d'après Andrew Simper, *Linear Trapezoidal Integrated SVF* (Cytomic), et Martin Vicanek,
   *Matched Second Order Digital Filters* (2016).

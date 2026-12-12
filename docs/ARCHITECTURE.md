@@ -14,15 +14,16 @@ Source/
 │  ├─ Parameters.*           disposition APVTS, identifiants, formatage, opérations sur les bandes
 │  ├─ ABSlots.*              comparaison A/B et sérialisation
 │  └─ Presets.*              presets d'usine (aussi programmes de l'hôte) et presets utilisateur
-└─ ui/
-   ├─ LookAndFeel.*          palette, polices embarquées, icônes de formes
-   ├─ Controls.*             contrôle segmenté, bouton plat, boutons icônes
+└─ ui/                       dessin : design system Kotoba Audio (module kotoba_ui)
+   ├─ Theme.*                taille de référence, icônes de formes, chevron, aides de texte
+   ├─ Controls.*             segmenté relié à un paramètre choix, boutons icônes
    ├─ Dropdown.*             menus dessinés dans l'éditeur (MenuHost) et leurs déclencheurs
-   ├─ Knob.*                 potentiomètre 270°, saisie Alt+clic
+   ├─ Knob.*                 potentiomètre : affichage kotoba::Knob, gestes (Maj, Alt+clic, double-clic)
    ├─ ResponseGraph.*        grille, spectre, courbes, nœuds, info-bulle, interactions
+   ├─ EqPanel.*              module 01 EQ : compteur de bandes, analyseur, plage, graphe
    ├─ BandPanel.*            panneau flottant de la bande sélectionnée
-   ├─ TopBar.*               logo, presets, A | B, copie, compteur, Reset
-   └─ BottomBar.*            analyseur, plage, mode de phase, sortie
+   ├─ TopBar.*               en-tête kotoba::PluginHeader : presets, A | B, copie, Reset
+   └─ BottomBar.*            modules 02 PHASE et 03 OUTPUT
 ```
 
 ## Flux du signal

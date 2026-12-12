@@ -1,6 +1,6 @@
 #pragma once
 
-#include "LookAndFeel.h"
+#include "Theme.h"
 
 namespace katachi::ui
 {
@@ -17,6 +17,7 @@ struct MenuItem
     bool enabled = true;
     bool ticked = false;
     bool separatorBefore = false;
+    bool monospaced = false;                                        // the text is a value (JetBrains Mono)
 };
 
 /** The list itself. Drawn inside the editor (not a separate window), so it scales with it and
@@ -45,7 +46,7 @@ private:
     int highlighted = -1;
     bool hasIcons = false;
 
-    static constexpr int kItemHeight = 28, kSeparatorHeight = 9, kPadding = 5;
+    static constexpr int kItemHeight = 28, kSeparatorHeight = 9, kPadding = 1, kTickWidth = 22;
 };
 
 /** Owns the (single) open menu of an editor and closes it on any click outside of it. */
@@ -81,7 +82,8 @@ public:
 
     void setText (const juce::String& newText);
     void setIcon (std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> newIcon);
-    void setBordered (bool shouldHaveBorder) { bordered = shouldHaveBorder; repaint(); }
+    /** The text is a value (slope...): JetBrains Mono instead of Unageo. */
+    void setMonospaced (bool shouldBeMonospaced) { monospaced = shouldBeMonospaced; repaint(); }
 
     /** Called on click: build and show the menu here (or close it if it is open). */
     std::function<void()> onClick;
@@ -94,6 +96,6 @@ public:
 private:
     juce::String text;
     std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> icon;
-    bool bordered = true;
+    bool monospaced = false;
 };
 } // namespace katachi::ui

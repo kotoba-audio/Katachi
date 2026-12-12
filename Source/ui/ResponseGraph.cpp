@@ -4,7 +4,7 @@ namespace katachi::ui
 {
 namespace
 {
-    constexpr float kNodeRadius = 9.0f;
+    constexpr float kNodeRadius = 8.0f;          // kotoba::display::paintHandle with a label
     constexpr float kHitRadius = 12.0f;
     constexpr float kColumnStep = 2.0f;
     constexpr float kSpectrumTopDb = 6.0f, kSpectrumBottomDb = -84.0f;
@@ -59,7 +59,8 @@ float ResponseGraph::spectrumToY (float dB) const noexcept
 //==================================================================================================
 void ResponseGraph::resized()
 {
-    plot = getLocalBounds().toFloat().withTrimmedLeft (16.0f).withTrimmedRight (46.0f).withTrimmedTop (16.0f).withTrimmedBottom (28.0f);
+    // The whole component is the design system's display; axis labels sit inside it.
+    plot = getLocalBounds().toFloat().reduced ((float) kotoba::size::border);
     rebuildColumns();
 }
 
@@ -277,61 +278,39 @@ void ResponseGraph::updateSpectrum (bool newFrame)
 //==================================================================================================
 void ResponseGraph::drawGrid (juce::Graphics& g)
 {
-    const float top = plot.getY(), bottom = plot.getBottom();
+    const auto& p = kotoba::paletteFor (*this);
+    std::vector<kotoba::display::GridLine> verticals, horizontals;
 
-    // Frequency lines: minor (2-9 x decade) and decades.
+    // Frequency lines: 1-9 x each decade, decades marked, the usual values labelled.
     for (double decade = 10.0; decade <= 10000.0; decade *= 10.0)
     {
         for (int m = 1; m <= 9; ++m)
         {
             const double f = decade * m;
 
-            if (f < kMinFreq || f > kMaxFreq)
+            if (f <= kMinFreq || f >= kMaxFreq)
                 continue;
 
-            g.setColour (m == 1 ? palette::gridDecade : palette::gridMinor);
-            g.fillRect (juce::Rectangle<float> (std::round (freqToX (f)), top, 1.0f, bottom - top));
+            juce::String label;
+
+            if (m == 1 || m == 2 || m == 5)
+                label = f >= 1000.0 ? juce::String ((int) (f / 1000.0)) + "k" : juce::String ((int) f);
+
+            verticals.push_back ({ (freqToX (f) - plot.getX()) / plot.getWidth(), label, m == 1 });
         }
     }
-
-    g.setColour (palette::gridMinor);
-    g.fillRect (juce::Rectangle<float> (std::round (freqToX (kMaxFreq)), top, 1.0f, bottom - top));
 
     // Gain lines.
     const int step = gainStepFor (rangeDb);
 
     for (int dB = -rangeDb; dB <= rangeDb; dB += step)
     {
-        g.setColour (dB == 0 ? palette::gridZero : palette::gridMinor);
-        g.fillRect (juce::Rectangle<float> (plot.getX(), std::round (dbToY (dB)), plot.getWidth(), 1.0f));
+        const auto label = dB > 0 ? "+" + juce::String (dB)
+                                  : (dB < 0 ? juce::String::fromUTF8 ("\xe2\x88\x92") + juce::String (-dB) : juce::String ("0"));
+        horizontals.push_back ({ (dbToY (dB) - plot.getY()) / plot.getHeight(), label, dB == 0 });
     }
 
-    // Labels.
-    g.setFont (monoFont (10.0f));
-    g.setColour (palette::textSecondary);
-
-    struct Label { double f; const char* text; };
-    for (const auto& l : { Label { 20, "20" }, Label { 50, "50" }, Label { 100, "100" }, Label { 200, "200" },
-                           Label { 500, "500" }, Label { 1000, "1k" }, Label { 2000, "2k" }, Label { 5000, "5k" },
-                           Label { 10000, "10k" }, Label { 20000, "20k" } })
-    {
-        const float x = freqToX (l.f);
-        auto box = juce::Rectangle<float> (x - 20.0f, bottom + 6.0f, 40.0f, 14.0f);
-        auto just = juce::Justification::centred;
-
-        if (l.f <= kMinFreq) { box.setX (x); just = juce::Justification::centredLeft; }
-        if (l.f >= kMaxFreq) { box.setRight (x); just = juce::Justification::centredRight; }
-
-        g.drawText (l.text, box, just, false);
-    }
-
-    for (int dB = -rangeDb; dB <= rangeDb; dB += step)
-    {
-        const auto text = dB > 0 ? "+" + juce::String (dB) : (dB < 0 ? juce::String::fromUTF8 ("\xe2\x88\x92") + juce::String (-dB) : juce::String ("0"));
-        g.setColour (dB == 0 ? palette::text.withAlpha (0.7f) : palette::textSecondary);
-        g.drawText (text, juce::Rectangle<float> (plot.getRight() + 8.0f, dbToY (dB) - 7.0f, 34.0f, 14.0f),
-                    juce::Justification::centredLeft, false);
-    }
+    kotoba::display::paintGrid (g, plot, verticals, horizontals, p, kotoba::fontFor (*this, kotoba::type::valueSm));
 }
 
 juce::Point<float> ResponseGraph::nodePosition (int band) const
@@ -360,45 +339,42 @@ int ResponseGraph::hitTestNode (juce::Point<float> pos) const
 
 void ResponseGraph::drawNodes (juce::Graphics& g)
 {
+    const auto& p = kotoba::paletteFor (*this);
+    const auto labelFont = kotoba::fontFor (*this, kotoba::type::valueSm);
+
     auto drawNode = [&] (int b)
     {
-        const auto& p = eq[(size_t) b];
+        const auto& band = eq[(size_t) b];
         const auto c = nodePosition (b);
-        const auto circle = juce::Rectangle<float> (kNodeRadius * 2.0f, kNodeRadius * 2.0f).withCentre (c);
         const bool isSelected = b == selected;
-        const bool isHovered = b == hovered;
+        const auto label = juce::String (b + 1);
 
-        if (isSelected)
+        if (band.enabled || isSelected)
         {
-            g.setColour (palette::accent);
-            g.fillEllipse (circle);
+            kotoba::display::paintHandle (g, c, p, isSelected, label, labelFont);
         }
         else
         {
-            g.setColour (palette::background);
+            // Bypassed band: dashed muted ring (the design system has no "off" handle).
+            const auto circle = juce::Rectangle<float> (kNodeRadius * 2.0f, kNodeRadius * 2.0f).withCentre (c);
+            g.setColour (p.bg);
             g.fillEllipse (circle);
 
-            if (p.enabled)
-            {
-                g.setColour (palette::accent);
-                g.drawEllipse (circle.reduced (0.75f), isHovered ? 2.0f : 1.5f);
-            }
-            else
-            {
-                juce::Path ring;
-                ring.addEllipse (circle.reduced (0.75f));
-                juce::Path dashed;
-                const float dashes[] = { 2.5f, 2.5f };
-                juce::PathStrokeType (1.3f).createDashedStroke (dashed, ring, dashes, 2);
-                g.setColour (palette::textSecondary);
-                g.fillPath (dashed);
-            }
+            juce::Path ring, dashed;
+            ring.addEllipse (circle);
+            const float dashes[] = { 2.5f, 2.5f };
+            juce::PathStrokeType (1.5f).createDashedStroke (dashed, ring, dashes, 2);
+            g.setColour (p.textMuted);
+            g.fillPath (dashed);
+            g.setFont (labelFont);
+            g.drawText (label, circle, juce::Justification::centred, false);
         }
 
-        g.setFont (uiFont (10.0f, Weight::SemiBold));
-        g.setColour (isSelected ? palette::background
-                                : (p.enabled ? palette::text : palette::textSecondary));
-        g.drawText (juce::String (b + 1), circle.translated (0.0f, 0.5f), juce::Justification::centred, false);
+        if (b == hovered && ! isSelected)
+        {
+            g.setColour (p.line);
+            g.drawEllipse (juce::Rectangle<float> (kNodeRadius * 2.0f + 6.0f, kNodeRadius * 2.0f + 6.0f).withCentre (c), 1.0f);
+        }
     };
 
     for (int b = 0; b < kMaxBands; ++b)
@@ -414,59 +390,64 @@ void ResponseGraph::drawTooltip (juce::Graphics& g)
     if (! juce::isPositiveAndBelow (selected, kMaxBands) || ! eq[(size_t) selected].used)
         return;
 
-    const auto& p = eq[(size_t) selected];
+    const auto& band = eq[(size_t) selected];
     juce::StringArray parts;
-    parts.add (params::formatFreq (p.freq));
+    parts.add (params::formatFreq (band.freq));
 
-    if (typeUsesGain (p.type))
-        parts.add (params::formatGain (p.gainDb));
+    if (typeUsesGain (band.type))
+        parts.add (params::formatGain (band.gainDb));
 
-    if (typeUsesSlope (p.type))
-        parts.add (juce::String (p.slopeDb) + " dB/oct");
+    if (typeUsesSlope (band.type))
+        parts.add (juce::String (band.slopeDb) + " dB/oct");
 
-    parts.add ("Q " + params::formatQ (p.q));
+    parts.add ("Q " + params::formatQ (band.q));
 
+    // Same look as the design system's tooltips: ink box, paper text.
+    const auto& p = kotoba::paletteFor (*this);
     const auto text = parts.joinIntoString (juce::String::fromUTF8 ("  \xc2\xb7  "));
-    const auto font = monoFont (11.0f);
-    const float w = juce::GlyphArrangement::getStringWidth (font, text) + 20.0f, h = 24.0f;
+    const auto font = kotoba::fontFor (*this, kotoba::type::valueSm);
+    const float w = juce::GlyphArrangement::getStringWidth (font, text) + 2.0f * kotoba::space::md, h = 24.0f;
     const auto node = nodePosition (selected);
 
     float y = node.y - kNodeRadius - 10.0f - h;
-    if (y < plot.getY() - 8.0f)
+    if (y < plot.getY() + 4.0f)
         y = node.y + kNodeRadius + 10.0f;
 
-    const float x = juce::jlimit (plot.getX(), plot.getRight() - w, node.x - w * 0.5f);
+    const float x = juce::jlimit (plot.getX() + 4.0f, plot.getRight() - w - 4.0f, node.x - w * 0.5f);
     const auto box = juce::Rectangle<float> (x, y, w, h);
 
-    g.setColour (palette::panelRaised);
-    g.fillRoundedRectangle (box, 6.0f);
-    g.setColour (palette::borderPanel);
-    g.drawRoundedRectangle (box.reduced (0.5f), 6.0f, 1.0f);
+    g.setColour (p.ink);
+    g.fillRect (box);
     g.setFont (font);
-    g.setColour (palette::text);
+    g.setColour (p.inkText);
     g.drawText (text, box, juce::Justification::centred, false);
 }
 
 void ResponseGraph::paint (juce::Graphics& g)
 {
-    g.fillAll (palette::background);
+    const auto& p = kotoba::paletteFor (*this);
+    kotoba::display::paintBackground (g, getLocalBounds().toFloat(), p);
+
+    // Spectrum under the grid, so the axis labels stay readable.
+    if (spectrumVisible && ! spectrumFill.isEmpty())
+    {
+        juce::Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (plot.toNearestInt());
+        g.setColour (p.valueFill);
+        g.fillPath (spectrumFill);
+        g.setColour (p.line.withAlpha (0.6f));
+        g.strokePath (spectrumFill, juce::PathStrokeType (1.0f));
+    }
+
     drawGrid (g);
 
     {
         juce::Graphics::ScopedSaveState clip (g);
-        g.reduceClipRegion (plot.toNearestInt().expanded (0, 1));
-
-        if (spectrumVisible && ! spectrumFill.isEmpty())
-        {
-            g.setColour (palette::accent.withAlpha (0.07f));
-            g.fillPath (spectrumFill);
-            g.setColour (palette::accent.withAlpha (0.22f));
-            g.strokePath (spectrumFill, juce::PathStrokeType (1.0f));
-        }
+        g.reduceClipRegion (plot.toNearestInt());
 
         if (! selectedFill.isEmpty())
         {
-            g.setColour (palette::accent.withAlpha (0.10f));
+            g.setColour (p.valueFill);
             g.fillPath (selectedFill);
         }
 
@@ -475,27 +456,25 @@ void ResponseGraph::paint (juce::Graphics& g)
             if (bandPaths[(size_t) b].isEmpty() || b == selected)
                 continue;
 
-            g.setColour (palette::accent.withAlpha (eq[(size_t) b].enabled ? 0.18f : 0.08f));
+            g.setColour (eq[(size_t) b].enabled ? p.textMuted.withAlpha (0.7f) : p.lineSubtle);
             g.strokePath (bandPaths[(size_t) b], juce::PathStrokeType (1.0f));
         }
 
         if (juce::isPositiveAndBelow (selected, kMaxBands) && ! bandPaths[(size_t) selected].isEmpty())
         {
-            g.setColour (palette::accent.withAlpha (eq[(size_t) selected].enabled ? 0.55f : 0.08f));
+            g.setColour (eq[(size_t) selected].enabled ? p.text.withAlpha (0.6f) : p.lineSubtle);
             g.strokePath (bandPaths[(size_t) selected], juce::PathStrokeType (1.2f));
         }
 
-        g.setColour (palette::accent);
-        g.strokePath (totalPath, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        kotoba::display::paintCurve (g, totalPath, p);
     }
 
     if (params::countUsedBands (refs) == 0)
     {
-        g.setFont (uiFont (12.0f, Weight::Medium));
-        g.setColour (palette::textSecondary);
-        g.drawText ("Double-click anywhere to add a band",
-                    juce::Rectangle<float> (plot.getX(), plot.getY() + plot.getHeight() * 0.25f - 10.0f, plot.getWidth(), 20.0f),
-                    juce::Justification::centred, false);
+        g.setColour (p.textMuted);
+        drawText (g, *this, kotoba::type::body, "Double-click anywhere to add a band",
+                  juce::Rectangle<float> (plot.getX(), plot.getY() + plot.getHeight() * 0.25f - 10.0f, plot.getWidth(), 20.0f).toNearestInt(),
+                  juce::Justification::centred);
     }
 
     drawNodes (g);

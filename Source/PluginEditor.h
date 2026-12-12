@@ -4,8 +4,9 @@
 #include "ui/BandPanel.h"
 #include "ui/BottomBar.h"
 #include "ui/Dropdown.h"
-#include "ui/LookAndFeel.h"
+#include "ui/EqPanel.h"
 #include "ui/ResponseGraph.h"
+#include "ui/Theme.h"
 #include "ui/TopBar.h"
 
 /** Everything, laid out in logical pixels at the reference size (1200 x 720). */
@@ -20,7 +21,7 @@ public:
     /** Once per frame. */
     void refresh();
 
-    katachi::ui::ResponseGraph& getGraph() noexcept { return graph; }
+    katachi::ui::ResponseGraph& getGraph() noexcept { return eqPanel.getGraph(); }
     katachi::ui::BandPanel& getBandPanel() noexcept { return bandPanel; }
 
     void paint (juce::Graphics&) override;
@@ -31,7 +32,7 @@ private:
     KatachiAudioProcessor& processor;
     katachi::ui::MenuHost menus { *this };
     katachi::ui::TopBar topBar;
-    katachi::ui::ResponseGraph graph;
+    katachi::ui::EqPanel eqPanel;
     katachi::ui::BandPanel bandPanel;
     katachi::ui::BottomBar bottomBar;
 };
@@ -49,7 +50,7 @@ public:
 
 private:
     KatachiAudioProcessor& processor;
-    katachi::ui::KatachiLookAndFeel lookAndFeel;
+    kotoba::LookAndFeel lookAndFeel; // the design system; declared before the components it draws
     KatachiMainView view;
     juce::VBlankAttachment vblank;
 

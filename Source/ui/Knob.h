@@ -1,28 +1,26 @@
 #pragma once
 
-#include "LookAndFeel.h"
+#include "Theme.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
 namespace katachi::ui
 {
-/** Rotary knob drawn as a 270 degree arc: #262626 track, white value arc (from the centre when
-    bipolar). Name under the knob, then the value in monospace.
+/** A parameter knob drawn by the design system, with Katachi's own gestures.
 
-    Vertical drag (Shift: fine), mouse wheel, double-click: default value, Alt+click: type a value. */
+    Stacked (band panel): a kotoba::Knob (dial, name, value). Inline (output): a dial drawn by
+    kotoba::LookAndFeel with the value on its right. The design-system parts only display; this
+    component handles the mouse:
+    vertical drag (Shift: fine), mouse wheel, double-click: default value, Alt+click: type a value. */
 class Knob final : public juce::Component, private juce::TextEditor::Listener
 {
 public:
-    enum class Layout
-    {
-        Stacked, // knob, name, value (band panel)
-        Inline   // knob, value on its right, no name (output)
-    };
+    /** Stacked knob: dial, name, value. */
+    Knob (juce::String name, kotoba::Knob::Size size, bool bipolar);
 
-    /** Height taken by the name and the value under a Stacked knob. */
-    static constexpr int kLabelsHeight = 34;
+    /** Inline knob: a dial of the given diameter, the value on its right, no name. */
+    Knob (juce::String name, int dialDiameter, bool bipolar);
 
-    Knob (juce::String name, float diameter, bool bipolar, Layout layout = Layout::Stacked);
     ~Knob() override;
 
     /** Binds the knob to a parameter (or unbinds it with nullptr). */
@@ -37,6 +35,9 @@ public:
 
     void setDimmed (bool shouldBeDimmed);
 
+    /** Height a stacked knob needs (dial, name, value). */
+    int getIdealHeight() const;
+
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -50,18 +51,20 @@ private:
     void textEditorEscapeKeyPressed (juce::TextEditor&) override;
     void textEditorFocusLost (juce::TextEditor&) override;
 
+    void setUpDisplaySlider (juce::Slider& slider);
     void showTextEntry();
     void hideTextEntry (bool apply);
-    juce::Rectangle<float> knobArea() const;
+    void updateDisplay();
     juce::Rectangle<int> valueArea() const;
     juce::String valueText() const;
     void setNormalised (float normalised, bool asGesture);
 
-    juce::String name;
-    float diameter;
-    bool bipolar;
-    Layout layout;
+    const bool stacked;
+    const int dialDiameter;
     bool dimmed = false;
+
+    kotoba::Knob face;  // stacked
+    juce::Slider dial;  // inline
 
     juce::RangedAudioParameter* parameter = nullptr;
     std::unique_ptr<juce::ParameterAttachment> attachment;

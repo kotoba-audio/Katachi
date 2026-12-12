@@ -4,16 +4,17 @@ using namespace katachi;
 using namespace katachi::ui;
 
 KatachiMainView::KatachiMainView (KatachiAudioProcessor& p)
-    : processor (p), topBar (p, menus), graph (p), bandPanel (p, menus), bottomBar (p)
+    : processor (p), topBar (p, menus), eqPanel (p), bandPanel (p, menus), bottomBar (p)
 {
     setWantsKeyboardFocus (true);
     setOpaque (true);
 
     addAndMakeVisible (topBar);
-    addAndMakeVisible (graph);
+    addAndMakeVisible (eqPanel);
     addChildComponent (bandPanel);
     addAndMakeVisible (bottomBar);
 
+    auto& graph = eqPanel.getGraph();
     graph.onSelectBand = [this] (int band) { selectBand (band); };
     graph.onInteraction = [this] { menus.close(); };
     bandPanel.onSelectBand = [this] (int band) { selectBand (band); };
@@ -45,24 +46,34 @@ void KatachiMainView::refresh()
     else if (selected != bandPanel.getBand())
         selectBand (selected);
 
-    graph.refresh();
+    eqPanel.getGraph().refresh();
+    eqPanel.refresh();
     bandPanel.refresh();
     topBar.refresh();
 }
 
 void KatachiMainView::paint (juce::Graphics& g)
 {
-    g.fillAll (palette::background);
+    g.fillAll (kotoba::paletteFor (*this).bg);
 }
 
 void KatachiMainView::resized()
 {
-    topBar.setBounds (0, 0, kBaseWidth, kTopBarHeight + 1);
-    graph.setBounds (0, kTopBarHeight + 1, kBaseWidth, kGraphHeight);
-    bottomBar.setBounds (0, kBaseHeight - kBottomBarHeight - 1, kBaseWidth, kBottomBarHeight + 1);
+    using namespace kotoba;
+    constexpr int bottomRowHeight = 48;
 
-    // Floating band panel: centred, 40 px above the bottom of the graph.
-    bandPanel.setBounds ((kBaseWidth - BandPanel::kWidth) / 2, graph.getBottom() - 40 - BandPanel::kHeight,
+    auto area = getLocalBounds();
+    topBar.setBounds (area.removeFromTop (PluginHeader::preferredHeight));
+
+    area = area.reduced (space::lg, space::md);
+    bottomBar.setBounds (area.removeFromBottom (bottomRowHeight));
+    area.removeFromBottom (space::md);
+    eqPanel.setBounds (area);
+
+    // Floating band panel: centred on the graph, just above its frequency labels.
+    const auto& graph = eqPanel.getGraph();
+    const auto graphArea = getLocalArea (&graph, graph.getLocalBounds());
+    bandPanel.setBounds (graphArea.getCentreX() - BandPanel::kWidth / 2, graphArea.getBottom() - 30 - BandPanel::kHeight,
                          BandPanel::kWidth, BandPanel::kHeight);
 }
 
@@ -116,7 +127,7 @@ KatachiAudioProcessorEditor::~KatachiAudioProcessorEditor()
 
 void KatachiAudioProcessorEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (palette::background);
+    g.fillAll (lookAndFeel.palette().bg);
 }
 
 void KatachiAudioProcessorEditor::resized()

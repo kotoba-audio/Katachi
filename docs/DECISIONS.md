@@ -121,6 +121,16 @@ d'interprétation. Chaque entrée dit ce qui a été décidé et pourquoi.
 
 ## Interface
 
+- **Design system Kotoba Audio.** Tout le dessin passe par le module JUCE `kotoba_ui` : `kotoba::LookAndFeel`,
+  couleurs sémantiques (`paletteFor`), échelle typographique (Unageo pour les mots, en capitales pour les
+  titres, libellés et boutons ; JetBrains Mono pour chaque valeur), `PluginHeader`, `Panel`, `Segmented`,
+  `Knob` et les fonctions `display::*` du graphe. Aucune couleur ni police propre au plugin. Les modules
+  sont numérotés dans l'ordre du signal : 01 EQ, 02 PHASE, 03 OUTPUT. L'analyseur et la plage d'affichage
+  sont dans l'en-tête du module EQ, parce qu'ils ne règlent que son graphe.
+- **Potentiomètres.** L'affichage est celui du design system (`kotoba::Knob`, ou un `juce::Slider` dessiné
+  par `kotoba::LookAndFeel` pour la sortie), mais les gestes restent ceux de Katachi (Maj pour le réglage
+  fin, Alt+clic pour saisir une valeur, double-clic pour la valeur par défaut, qui dépend de la forme
+  pour le Q) : le composant de Katachi reçoit la souris, la partie du design system ne fait qu'afficher.
 - **Menus dessinés dans l'éditeur** plutôt que `PopupMenu` (fenêtres séparées). Ils suivent la mise à
   l'échelle de l'éditeur. Un clic ailleurs, sur un nœud par exemple, ferme le menu et atteint quand même
   sa cible : le nœud est sélectionné et le menu fermé en un seul clic. Les menus du panneau s'ouvrent
@@ -134,8 +144,8 @@ d'interprétation. Chaque entrée dit ce qui a été décidé et pourquoi.
 - **Rafraîchissement.** `VBlankAttachment` appelle la mise à jour à chaque image. Seul le graphe est
   redessiné, et seulement si quelque chose a changé : paramètres, sélection, ou spectre si l'analyseur
   est actif. Les courbes ne sont recalculées que pour les bandes modifiées.
-- **Libellés de l'interface en anglais** (FREQ, GAIN, Band, Low Cut…), comme les maquettes du cahier
-  des charges. Le menu « Forme » affiche l'icône et le nom de la forme active, par exemple « Bell ▾ ».
+- **Libellés de l'interface en anglais** (FREQ, GAIN, Band, Low Cut…), comme le launcher et les autres
+  plugins Kotoba Audio. Le menu « Forme » affiche l'icône et le nom de la forme active, par exemple « Bell ▾ ».
 - **Icônes de forme** tracées à partir de `FilterMath` : chaque icône est la vraie courbe de sa forme.
 
 ## Qualité

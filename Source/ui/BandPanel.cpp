@@ -27,7 +27,12 @@ BandPanel::BandPanel (KatachiAudioProcessor& p, MenuHost& m)
     shapeButton.setComponentID ("shapeMenu");
     slopeButton.setComponentID ("slopeMenu");
     more.setComponentID ("moreMenu");
+    slopeButton.setMonospaced (true);
 
+    // The switch shows the band's state; a click toggles the parameter, which then updates the switch.
+    power.setClickingTogglesState (false);
+    power.setWantsKeyboardFocus (false);
+    power.setTitle ("Band on");
     power.onClick = [this]
     {
         if (band >= 0)
@@ -105,7 +110,7 @@ void BandPanel::updateLabels()
     const auto& p = shown;
     const auto typeIndex = (int) p.type;
 
-    power.setOn (p.enabled);
+    power.setToggleState (p.enabled, juce::dontSendNotification);
     bandButton.setText ("Band " + juce::String (band + 1));
     shapeButton.setText (params::typeNames()[typeIndex]);
     shapeButton.setIcon (shapeIcon (p.type));
@@ -209,6 +214,7 @@ void BandPanel::showSlopeMenu()
         MenuItem item;
         item.id = s + 1;
         item.text = params::slopeNames()[s];
+        item.monospaced = true;
         item.ticked = kSlopes[(size_t) s] == shown.slopeDb;
         items.push_back (item);
     }
@@ -271,42 +277,52 @@ void BandPanel::showMoreMenu()
 //==================================================================================================
 void BandPanel::paint (juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat().reduced (0.5f);
-    g.setColour (palette::panelRaised.withAlpha (0.97f));
-    g.fillRoundedRectangle (bounds, 10.0f);
-    g.setColour (palette::borderPanel);
-    g.drawRoundedRectangle (bounds, 10.0f, 1.0f);
+    const auto& p = kotoba::paletteFor (*this);
+    g.fillAll (p.bg);
 
-    // Column separators.
-    g.setColour (palette::border);
-    g.fillRect (juce::Rectangle<float> (190.0f, 16.0f, 1.0f, bounds.getHeight() - 32.0f));
-    g.fillRect (juce::Rectangle<float> (bounds.getWidth() - 56.0f, 16.0f, 1.0f, bounds.getHeight() - 32.0f));
+    g.setColour (p.line);
+    g.fillRect (leftDivider, 1, 1, getHeight() - 2);
+    g.fillRect (rightDivider, 1, 1, getHeight() - 2);
+
+    g.setColour (p.frame);
+    g.drawRect (getLocalBounds(), kotoba::size::border);
 }
 
 void BandPanel::resized()
 {
-    // Left column: power + band menu, shape menu, slope menu (rows of 28 px).
-    auto left = juce::Rectangle<int> (14, 12, 162, kHeight - 24);
-    auto row1 = left.removeFromTop (28);
-    power.setBounds (row1.removeFromLeft (28));
-    row1.removeFromLeft (8);
+    using namespace kotoba;
+    constexpr int pad = space::md;
+    constexpr int rowHeight = size::controlHeightCompact;
+    auto area = getLocalBounds().reduced (1);
+
+    // Left column: on/off switch + band menu, shape menu, slope menu.
+    auto left = area.removeFromLeft (196).reduced (pad, 0);
+    left = left.withSizeKeepingCentre (left.getWidth(), 3 * rowHeight + 2 * space::sm);
+    auto row1 = left.removeFromTop (rowHeight);
+    power.setBounds (row1.removeFromLeft (40));
+    row1.removeFromLeft (space::sm);
     bandButton.setBounds (row1);
-    left.removeFromTop (6);
-    shapeButton.setBounds (left.removeFromTop (28));
-    left.removeFromTop (6);
-    slopeButton.setBounds (left.removeFromTop (28));
+    left.removeFromTop (space::sm);
+    shapeButton.setBounds (left.removeFromTop (rowHeight));
+    left.removeFromTop (space::sm);
+    slopeButton.setBounds (left.removeFromTop (rowHeight));
+    leftDivider = area.getX();
 
-    // Centre: FREQ, GAIN (bigger), Q. Same height: shared centre line and label baseline.
-    const int centreLeft = 204, centreRight = getWidth() - 70;
-    const int slot = (centreRight - centreLeft) / 3;
-    const int knobHeight = 64 + Knob::kLabelsHeight + 2;
+    // Right column: more (top row) and close (bottom row), aligned with the menus.
+    auto right = area.removeFromRight (56);
+    rightDivider = right.getX();
+    auto icons = right.withSizeKeepingCentre (32, 3 * rowHeight + 2 * space::sm);
+    more.setBounds (icons.removeFromTop (rowHeight));
+    close.setBounds (icons.removeFromBottom (rowHeight));
 
-    freqKnob.setBounds (centreLeft, 10, slot, knobHeight);
-    gainKnob.setBounds (centreLeft + slot, 10, slot, knobHeight);
-    qKnob.setBounds (centreLeft + 2 * slot, 10, slot, knobHeight);
+    // Centre: FREQ, GAIN, Q, on a shared label baseline.
+    auto centre = area.withTrimmedLeft (1).reduced (space::sm, 0);
+    const int knobHeight = gainKnob.getIdealHeight();
+    centre = centre.withSizeKeepingCentre (centre.getWidth(), knobHeight);
+    const int slot = centre.getWidth() / 3;
 
-    // Right: more + close.
-    more.setBounds (getWidth() - 46, 12, 32, 28);
-    close.setBounds (getWidth() - 46, kHeight - 40, 32, 28);
+    freqKnob.setBounds (centre.removeFromLeft (slot));
+    gainKnob.setBounds (centre.removeFromLeft (slot));
+    qKnob.setBounds (centre);
 }
 } // namespace katachi::ui

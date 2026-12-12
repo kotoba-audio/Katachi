@@ -24,13 +24,13 @@ int DropdownMenu::getIdealHeight() const
 
 int DropdownMenu::getIdealWidth() const
 {
-    const auto textFont = uiFont (12.0f, Weight::Medium);
-    const auto detailFont = monoFont (11.0f);
+    const auto textFont = kotoba::fontFor (*this, kotoba::type::body);
+    const auto detailFont = kotoba::fontFor (*this, kotoba::type::valueSm);
     float w = 0.0f;
 
     for (const auto& item : items)
     {
-        float row = juce::GlyphArrangement::getStringWidth (textFont, item.text);
+        float row = juce::GlyphArrangement::getStringWidth (item.monospaced ? detailFont : textFont, item.text);
 
         if (item.detail.isNotEmpty())
             row += 24.0f + juce::GlyphArrangement::getStringWidth (detailFont, item.detail);
@@ -38,7 +38,7 @@ int DropdownMenu::getIdealWidth() const
         w = std::max (w, row);
     }
 
-    return (int) std::ceil (w) + 2 * 12 + (hasIcons ? 26 : 0) + 18;
+    return (int) std::ceil (w) + 2 * (kPadding + kotoba::space::md) + kTickWidth + (hasIcons ? 26 : 0) + 8;
 }
 
 juce::Rectangle<float> DropdownMenu::itemBounds (int index) const
@@ -74,11 +74,8 @@ int DropdownMenu::itemAt (float y) const
 
 void DropdownMenu::paint (juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat().reduced (0.5f);
-    g.setColour (palette::panelRaised);
-    g.fillRoundedRectangle (bounds, 8.0f);
-    g.setColour (palette::borderPanel);
-    g.drawRoundedRectangle (bounds, 8.0f, 1.0f);
+    const auto& p = kotoba::paletteFor (*this);
+    g.fillAll (p.bg);
 
     for (int i = 0; i < (int) items.size(); ++i)
     {
@@ -87,21 +84,34 @@ void DropdownMenu::paint (juce::Graphics& g)
 
         if (item.separatorBefore)
         {
-            g.setColour (palette::border);
-            g.fillRect (row.getX() + 6.0f, row.getY() - (float) kSeparatorHeight * 0.5f - 0.5f, row.getWidth() - 12.0f, 1.0f);
+            g.setColour (p.line);
+            g.fillRect (row.getX(), row.getY() - (float) kSeparatorHeight * 0.5f - 0.5f, row.getWidth(), 1.0f);
         }
 
         const bool hot = i == highlighted && item.enabled;
 
         if (hot)
         {
-            g.setColour (palette::text.withAlpha (0.08f));
-            g.fillRoundedRectangle (row, 5.0f);
+            g.setColour (p.bgHover);
+            g.fillRect (row);
         }
 
-        const auto ink = ! item.enabled ? palette::textSecondary.withAlpha (0.45f)
-                                        : (hot || item.ticked ? palette::text : palette::textSecondary);
-        auto content = row.reduced (8.0f, 0.0f);
+        const auto ink = item.enabled ? p.text : p.textMuted;
+        auto content = row.reduced ((float) kotoba::space::md - 4.0f, 0.0f);
+
+        // Tick column, as in the design system's menus.
+        auto tick = content.removeFromLeft ((float) kTickWidth);
+
+        if (item.ticked)
+        {
+            const auto c = tick.getCentre().translated (-2.0f, 0.0f);
+            juce::Path mark;
+            mark.startNewSubPath (c.x - 4.5f, c.y);
+            mark.lineTo (c.x - 1.0f, c.y + 3.5f);
+            mark.lineTo (c.x + 5.0f, c.y - 3.5f);
+            g.setColour (ink);
+            g.strokePath (mark, juce::PathStrokeType (1.5f));
+        }
 
         if (hasIcons)
         {
@@ -113,24 +123,22 @@ void DropdownMenu::paint (juce::Graphics& g)
             content.removeFromLeft (6.0f);
         }
 
-        if (item.ticked)
-        {
-            g.setColour (palette::text);
-            g.fillEllipse (content.getRight() - 6.0f, content.getCentreY() - 2.5f, 5.0f, 5.0f);
-            content.removeFromRight (14.0f);
-        }
+        content.removeFromRight ((float) kotoba::space::xs);
 
         if (item.detail.isNotEmpty())
         {
-            g.setFont (monoFont (11.0f));
-            g.setColour (ink.withMultipliedAlpha (0.8f));
+            g.setFont (kotoba::fontFor (*this, kotoba::type::valueSm));
+            g.setColour (p.textMuted);
             g.drawText (item.detail, content, juce::Justification::centredRight, false);
         }
 
-        g.setFont (uiFont (12.0f, Weight::Medium));
+        g.setFont (kotoba::fontFor (*this, item.monospaced ? kotoba::type::valueSm : kotoba::type::body));
         g.setColour (ink);
         g.drawText (item.text, content, juce::Justification::centredLeft, true);
     }
+
+    g.setColour (p.frame);
+    g.drawRect (getLocalBounds(), kotoba::size::border);
 }
 
 void DropdownMenu::mouseMove (const juce::MouseEvent& e)
@@ -279,25 +287,20 @@ void DropdownButton::setIcon (std::function<void (juce::Graphics&, juce::Rectang
 
 void DropdownButton::paint (juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat().reduced (0.5f);
+    // Same drawing as the design system's combo box.
+    const auto& p = kotoba::paletteFor (*this);
+    const auto bounds = getLocalBounds().toFloat();
     const bool over = isMouseOver() && isEnabled();
 
-    if (bordered)
-    {
-        g.setColour (palette::panel);
-        g.fillRoundedRectangle (bounds, 5.0f);
-        g.setColour (over ? palette::textSecondary : palette::border);
-        g.drawRoundedRectangle (bounds, 5.0f, 1.0f);
-    }
-    else if (over)
-    {
-        g.setColour (palette::text.withAlpha (0.06f));
-        g.fillRoundedRectangle (bounds, 5.0f);
-    }
+    g.setColour (over ? p.bgHover : p.bg);
+    g.fillRect (bounds);
+    g.setColour (isEnabled() ? p.frame : p.lineSubtle);
+    g.drawRect (bounds, (float) kotoba::size::border);
 
-    const auto ink = over ? palette::text : palette::text.withAlpha (0.9f);
-    auto content = bounds.reduced (9.0f, 0.0f);
-    drawCaret (g, content.removeFromRight (10.0f), palette::textSecondary);
+    auto content = bounds.withTrimmedLeft ((float) kotoba::space::md - 2.0f);
+    drawChevron (g, content.removeFromRight (bounds.getHeight()).reduced (4.0f), isEnabled() ? p.text : p.textMuted);
+
+    const auto ink = isEnabled() ? p.text : p.textMuted;
 
     if (icon)
     {
@@ -305,7 +308,7 @@ void DropdownButton::paint (juce::Graphics& g)
         content.removeFromLeft (7.0f);
     }
 
-    g.setFont (uiFont (12.0f, Weight::Medium));
+    g.setFont (kotoba::fontFor (*this, monospaced ? kotoba::type::valueSm : kotoba::type::body));
     g.setColour (ink);
     g.drawText (text, content, juce::Justification::centredLeft, true);
 }

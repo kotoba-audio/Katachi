@@ -1,6 +1,6 @@
 #pragma once
 
-#include "LookAndFeel.h"
+#include "Theme.h"
 #include "PluginProcessor.h"
 
 namespace katachi::ui

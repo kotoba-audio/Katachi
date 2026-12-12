@@ -4,21 +4,48 @@ namespace katachi::ui
 {
 namespace
 {
-    constexpr float kStartAngle = -0.75f * juce::MathConstants<float>::pi; // 270 degree sweep
-    constexpr float kEndAngle = 0.75f * juce::MathConstants<float>::pi;
     constexpr float kDragPixels = 220.0f;   // full range
     constexpr float kFineFactor = 0.12f;
 } // namespace
 
-Knob::Knob (juce::String n, float d, bool bp, Layout l) : name (std::move (n)), diameter (d), bipolar (bp), layout (l)
+Knob::Knob (juce::String n, kotoba::Knob::Size knobSize, bool bipolar)
+    : stacked (true), dialDiameter (0), face (n, knobSize)
 {
+    setName (n);
+    setUpDisplaySlider (face.slider);
+    face.setBipolar (bipolar);
+    face.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (face);
     setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
-    setRepaintsOnMouseActivity (true);
+}
+
+Knob::Knob (juce::String n, int diameter, bool bipolar)
+    : stacked (false), dialDiameter (diameter), face (n)
+{
+    setName (n);
+    setUpDisplaySlider (dial);
+    dial.setTitle (n);
+    dial.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    dial.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    dial.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
+    kotoba::setBipolar (dial, bipolar);
+    dial.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (dial);
+    setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
 }
 
 Knob::~Knob()
 {
     hideTextEntry (false);
+}
+
+void Knob::setUpDisplaySlider (juce::Slider& slider)
+{
+    // Display only: the slider shows the normalised value, this component handles the gestures.
+    slider.setRange (0.0, 1.0, 0.0);
+    slider.setWantsKeyboardFocus (false);
+    slider.setScrollWheelEnabled (false);
+    slider.textFromValueFunction = [this] (double) { return valueText(); };
 }
 
 void Knob::attach (juce::RangedAudioParameter* param)
@@ -32,11 +59,22 @@ void Knob::attach (juce::RangedAudioParameter* param)
         attachment = std::make_unique<juce::ParameterAttachment> (*parameter, [this] (float v)
         {
             value = v;
-            repaint();
+            updateDisplay();
         });
         attachment->sendInitialUpdate();
     }
 
+    updateDisplay();
+}
+
+void Knob::updateDisplay()
+{
+    const double norm = parameter != nullptr ? (double) parameter->convertTo0to1 (value) : 0.0;
+    auto& slider = stacked ? face.slider : dial;
+    slider.setValue (norm, juce::dontSendNotification);
+
+    // kotoba::Knob draws the value text itself, and only repaints it on notifications.
+    face.repaint();
     repaint();
 }
 
@@ -45,28 +83,25 @@ void Knob::setDimmed (bool shouldBeDimmed)
     if (dimmed != shouldBeDimmed)
     {
         dimmed = shouldBeDimmed;
-        setInterceptsMouseClicks (! dimmed, false);
+        setInterceptsMouseClicks (! dimmed, true);
+        face.setEnabled (! dimmed); // the design system draws disabled knobs muted
+        dial.setEnabled (! dimmed);
         repaint();
     }
 }
 
-juce::Rectangle<float> Knob::knobArea() const
+int Knob::getIdealHeight() const
 {
-    if (layout == Layout::Inline)
-        return { 0.0f, ((float) getHeight() - diameter) * 0.5f, diameter, diameter };
-
-    // Name and value sit on the bottom edge; the knob is centred in the space above them, so
-    // knobs of different sizes with the same height share both their centre and their labels.
-    const float above = (float) getHeight() - (float) kLabelsHeight;
-    return { ((float) getWidth() - diameter) * 0.5f, std::max (0.0f, (above - diameter) * 0.5f), diameter, diameter };
+    return stacked ? face.getIdealHeight() : dialDiameter;
 }
 
 juce::Rectangle<int> Knob::valueArea() const
 {
-    if (layout == Layout::Inline)
-        return getLocalBounds().withTrimmedLeft ((int) diameter + 8);
+    if (! stacked)
+        return getLocalBounds().withTrimmedLeft (dialDiameter + kotoba::space::sm);
 
-    return { 0, getHeight() - 16, getWidth(), 16 };
+    // kotoba::Knob: the value is its last line, 15 px high.
+    return { 0, face.getBottom() - 15, getWidth(), 15 };
 }
 
 juce::String Knob::valueText() const
@@ -82,67 +117,30 @@ juce::String Knob::valueText() const
 
 void Knob::paint (juce::Graphics& g)
 {
-    const auto area = knobArea().reduced (2.0f);
-    const auto centre = area.getCentre();
-    const float radius = area.getWidth() * 0.5f;
-    const float stroke = diameter >= 60.0f ? 3.0f : (diameter >= 40.0f ? 2.5f : 2.0f);
-    const float arcRadius = radius - stroke * 0.5f;
-    const float alpha = dimmed ? 0.35f : 1.0f;
+    if (stacked || entry != nullptr)
+        return;
 
-    const float norm = parameter != nullptr ? parameter->convertTo0to1 (value) : 0.0f;
-    const float angle = kStartAngle + norm * (kEndAngle - kStartAngle);
-
-    juce::Path track;
-    track.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, kStartAngle, kEndAngle, true);
-    g.setColour (palette::track.withMultipliedAlpha (alpha));
-    g.strokePath (track, juce::PathStrokeType (stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-    if (parameter != nullptr)
-    {
-        const float from = bipolar ? 0.0f : kStartAngle;
-
-        if (std::abs (angle - from) > 0.001f)
-        {
-            juce::Path arc;
-            arc.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, std::min (from, angle), std::max (from, angle), true);
-            g.setColour (palette::accent.withMultipliedAlpha (alpha));
-            g.strokePath (arc, juce::PathStrokeType (stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
-
-        // Pointer.
-        const float inner = radius * 0.28f, outer = radius - stroke * 2.2f;
-        const auto dir = juce::Point<float> (std::sin (angle), -std::cos (angle));
-        g.setColour (palette::text.withMultipliedAlpha (alpha));
-        g.drawLine ({ centre + dir * inner, centre + dir * outer }, 1.6f);
-    }
-
-    if (isMouseOverOrDragging() && ! dimmed)
-    {
-        g.setColour (palette::text.withAlpha (0.06f));
-        g.fillEllipse (area.reduced (stroke * 2.0f));
-    }
-
-    if (layout == Layout::Stacked)
-    {
-        g.setFont (uiFont (9.5f, Weight::SemiBold, 0.12f));
-        g.setColour (palette::textSecondary.withMultipliedAlpha (alpha));
-        g.drawText (name, juce::Rectangle<float> (0.0f, (float) getHeight() - 32.0f, (float) getWidth(), 14.0f),
-                    juce::Justification::centred, false);
-    }
-
-    if (entry == nullptr)
-    {
-        g.setFont (monoFont (11.0f));
-        g.setColour (palette::text.withMultipliedAlpha (dimmed ? 0.35f : 0.95f));
-        g.drawText (valueText(), valueArea(),
-                    layout == Layout::Inline ? juce::Justification::centredLeft : juce::Justification::centred, false);
-    }
+    const auto& p = kotoba::paletteFor (*this);
+    g.setColour (dimmed ? p.textMuted : p.text);
+    g.setFont (kotoba::fontFor (*this, kotoba::type::value));
+    g.drawText (valueText(), valueArea(), juce::Justification::centredLeft, false);
 }
 
 void Knob::resized()
 {
+    if (stacked)
+    {
+        // Name and value sit on the bottom edge, so knobs of different sizes share their label baseline.
+        const int h = std::min (getHeight(), face.getIdealHeight());
+        face.setBounds (getLocalBounds().removeFromBottom (h));
+    }
+    else
+    {
+        dial.setBounds (getLocalBounds().removeFromLeft (dialDiameter).withSizeKeepingCentre (dialDiameter, dialDiameter));
+    }
+
     if (entry != nullptr)
-        entry->setBounds (valueArea().withSizeKeepingCentre (std::min (getWidth(), 76), 18));
+        entry->setBounds (valueArea().withSizeKeepingCentre (std::min (valueArea().getWidth(), 84), 20));
 }
 
 void Knob::setNormalised (float normalised, bool asGesture)
@@ -229,8 +227,8 @@ void Knob::showTextEntry()
         return;
 
     entry = std::make_unique<juce::TextEditor>();
-    entry->setFont (monoFont (11.0f));
-    entry->setJustification (juce::Justification::centred);
+    entry->setFont (kotoba::fontFor (*this, kotoba::type::valueSm));
+    entry->setJustification (stacked ? juce::Justification::centred : juce::Justification::centredLeft);
     entry->setIndents (2, 1);
     entry->setText (valueText(), false);
     entry->selectAll();
@@ -269,7 +267,7 @@ void Knob::hideTextEntry (bool apply)
     // Safe even from the editor's own listener callbacks: JUCE checks for deletion after calling them.
     removeChildComponent (old.get());
     old.reset();
-    repaint();
+    updateDisplay();
 }
 
 void Knob::textEditorReturnKeyPressed (juce::TextEditor&) { hideTextEntry (true); }

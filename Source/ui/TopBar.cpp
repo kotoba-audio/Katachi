@@ -11,12 +11,19 @@ namespace
     const juce::String arrow = juce::String::fromUTF8 (" \xe2\x86\x92 "); // " → "
 } // namespace
 
-TopBar::TopBar (KatachiAudioProcessor& p, MenuHost& m) : processor (p), menus (m)
+TopBar::TopBar (KatachiAudioProcessor& p, MenuHost& m)
+    : kotoba::PluginHeader ("Katachi", juce::String::fromUTF8 ("\xe3\x82\xab\xe3\x82\xbf\xe3\x83\x81"), // カタチ
+                            "v" KATACHI_VERSION_STRING),
+      processor (p), menus (m)
 {
     addAndMakeVisible (presetButton);
     addAndMakeVisible (abSelector);
     addAndMakeVisible (copyButton);
     addAndMakeVisible (resetButton);
+
+    // The editor handles Delete / Escape: buttons must not keep the keyboard focus.
+    copyButton.setWantsKeyboardFocus (false);
+    resetButton.setWantsKeyboardFocus (false);
 
     presetButton.setComponentID ("presetMenu");
     presetButton.onClick = [this] { showPresetMenu(); };
@@ -45,52 +52,28 @@ TopBar::TopBar (KatachiAudioProcessor& p, MenuHost& m) : processor (p), menus (m
 void TopBar::refresh()
 {
     const int active = processor.getABSlots().getActive();
-    abSelector.setSelected (active);
-    copyButton.setText (active == 0 ? "Copy A" + arrow + "B" : "Copy B" + arrow + "A");
+    abSelector.setSelectedIndex (active, juce::dontSendNotification);
+
+    const auto copyText = active == 0 ? "Copy A" + arrow + "B" : "Copy B" + arrow + "A";
+
+    if (copyButton.getButtonText() != copyText)
+        copyButton.setButtonText (copyText);
+
     presetButton.setText (processor.getPresetName());
-
-    const auto text = juce::String (params::countUsedBands (processor.getRefs())) + " / " + juce::String (kMaxBands) + " bands";
-
-    if (text != counterText)
-    {
-        counterText = text;
-        repaint (counterArea);
-    }
-}
-
-void TopBar::paint (juce::Graphics& g)
-{
-    g.fillAll (palette::background);
-    g.setColour (palette::border);
-    g.fillRect (0, getHeight() - 1, getWidth(), 1);
-
-    // Logo: a small white stroke curve and KATACHI in bold, tracked 0.18em.
-    const float midY = (float) getHeight() * 0.5f;
-    juce::Path curve;
-    curve.startNewSubPath (20.0f, midY + 4.0f);
-    curve.cubicTo (26.0f, midY + 4.0f, 27.0f, midY - 6.0f, 31.0f, midY - 6.0f);
-    curve.cubicTo (35.0f, midY - 6.0f, 36.0f, midY + 4.0f, 42.0f, midY + 4.0f);
-    g.setColour (palette::accent);
-    g.strokePath (curve, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-    g.setFont (uiFont (14.0f, Weight::Bold, 0.18f));
-    g.setColour (palette::text);
-    g.drawText ("KATACHI", juce::Rectangle<float> (52.0f, 0.0f, 120.0f, (float) getHeight()), juce::Justification::centredLeft, false);
-
-    g.setFont (monoFont (11.0f));
-    g.setColour (palette::textSecondary);
-    g.drawText (counterText, counterArea, juce::Justification::centredRight, false);
 }
 
 void TopBar::resized()
 {
-    const int h = 28, y = (getHeight() - h) / 2;
-    presetButton.setBounds (196, y, 210, h);
-    abSelector.setBounds (422, y, 76, h);
-    copyButton.setBounds (508, y, 104, h);
+    using namespace kotoba;
+    auto row = getContentArea().withSizeKeepingCentre (getContentArea().getWidth(), size::controlHeight);
 
-    resetButton.setBounds (getWidth() - 20 - 64, y, 64, h);
-    counterArea = { resetButton.getX() - 16 - 110, y, 110, h };
+    resetButton.setBounds (row.removeFromRight (96));
+    row.removeFromRight (space::xl);
+    copyButton.setBounds (row.removeFromRight (148));
+    row.removeFromRight (space::md);
+    abSelector.setBounds (row.removeFromRight (96));
+    row.removeFromRight (space::md);
+    presetButton.setBounds (row.removeFromRight (std::min (240, row.getWidth())));
 }
 
 //==================================================================================================
@@ -132,7 +115,7 @@ void TopBar::showPresetMenu()
             if (onStateReplaced)
                 onStateReplaced();
         }
-    }, MenuHost::Direction::Down, 210);
+    }, MenuHost::Direction::Down, presetButton.getWidth());
 }
 
 void TopBar::savePreset()

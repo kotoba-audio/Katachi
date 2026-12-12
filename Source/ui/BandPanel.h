@@ -7,12 +7,13 @@
 
 namespace katachi::ui
 {
-/** Floating panel of the selected band (580 x 120): power, band / shape / slope menus,
-    FREQ / GAIN / Q knobs, "more" menu and close button. Menus open upwards. */
+/** Floating panel of the selected band: on/off switch, band / shape / slope menus,
+    FREQ / GAIN / Q knobs, "more" menu and close button. Menus open upwards.
+    Drawn like a design-system module: paper, ink frame, hairline column dividers. */
 class BandPanel final : public juce::Component
 {
 public:
-    static constexpr int kWidth = 580, kHeight = 120;
+    static constexpr int kWidth = 620, kHeight = 124;
 
     BandPanel (KatachiAudioProcessor& processor, MenuHost& menus);
 
@@ -39,11 +40,13 @@ private:
     MenuHost& menus;
     int band = -1;
 
-    IconButton power { IconButton::Icon::Power };
+    juce::ToggleButton power;
     DropdownButton bandButton, shapeButton, slopeButton;
-    Knob freqKnob { "FREQ", 50.0f, false };
-    Knob gainKnob { "GAIN", 64.0f, true };
-    Knob qKnob { "Q", 50.0f, false };
+    Knob freqKnob { "Freq", kotoba::Knob::Size::medium, false };
+    Knob gainKnob { "Gain", kotoba::Knob::Size::medium, true };
+    Knob qKnob { "Q", kotoba::Knob::Size::medium, false };
+
+    int leftDivider = 0, rightDivider = 0;
     IconButton more { IconButton::Icon::More }, close { IconButton::Icon::Close };
 
     BandParams shown;

@@ -17,18 +17,16 @@ option(KATACHI_WERROR "Treat warnings in Katachi's own sources as errors" OFF)
 include(cmake/Dependencies.cmake)
 
 # ---------------------------------------------------------------------------------------------
-# Fonts embedded in the binary (SIL OFL 1.1, licences in third_party/fonts).
-juce_add_binary_data(KatachiResources
-    NAMESPACE KatachiData
-    HEADER_NAME KatachiData.h
-    SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/Inter-Regular.ttf
-        ${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/Inter-Medium.ttf
-        ${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/Inter-SemiBold.ttf
-        ${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/Inter-Bold.ttf
-        ${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/JetBrainsMono-Regular.ttf
-        ${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/JetBrainsMono-Medium.ttf)
-set_target_properties(KatachiResources PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# Kotoba Audio design system (JUCE module kotoba_ui + embedded Unageo / JetBrains Mono / Kotoba Kana).
+# Uses the sibling checkout ../DesignSystem when present, otherwise fetches it.
+set(KOTOBA_DESIGN_SYSTEM_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../DesignSystem" CACHE PATH "Kotoba Audio design system")
+if(NOT EXISTS "${KOTOBA_DESIGN_SYSTEM_DIR}/juce/KotobaUI.cmake")
+    include(FetchContent)
+    FetchContent_Declare(KotobaDesignSystem GIT_REPOSITORY https://github.com/kotoba-audio/DesignSystem.git GIT_TAG main GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(KotobaDesignSystem)
+    set(KOTOBA_DESIGN_SYSTEM_DIR "${kotobadesignsystem_SOURCE_DIR}")
+endif()
+include("${KOTOBA_DESIGN_SYSTEM_DIR}/juce/KotobaUI.cmake")
 
 # ---------------------------------------------------------------------------------------------
 # KatachiCore: every DSP / state / UI source, compiled into each consumer (plug-in, tests,
@@ -62,7 +60,6 @@ target_compile_definitions(KatachiCore INTERFACE
     JUCE_SILENCE_XCODE_15_LINKER_WARNING=1
     KATACHI_VERSION_STRING="${PROJECT_VERSION}")
 target_link_libraries(KatachiCore INTERFACE
-    KatachiResources
     juce::juce_audio_utils
     juce::juce_audio_processors
     juce::juce_dsp
@@ -96,6 +93,8 @@ juce_add_plugin(Katachi
 target_link_libraries(Katachi PRIVATE
     KatachiCore
     juce::juce_recommended_lto_flags)
+# KatachiCore's UI sources need the design system in every consumer (plug-in, tests, snapshot tool).
+kotoba_ui_add_to(Katachi)
 
 # GCC: let LTO use the jobserver / all cores (and not print the "serial compilation" notice).
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
